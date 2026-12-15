@@ -1,0 +1,367 @@
+package com.smartremote.ewelink.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.smartremote.ewelink.ui.theme.EwelinkBg
+import com.smartremote.ewelink.ui.theme.EwelinkBgTop
+import com.smartremote.ewelink.ui.theme.EwelinkBlue
+import com.smartremote.ewelink.ui.theme.EwelinkCard
+import com.smartremote.ewelink.ui.theme.EwelinkTextPrimary
+import com.smartremote.ewelink.ui.theme.EwelinkTextSecondary
+import com.smartremote.ewelink.ui.theme.RemoteGreen
+
+@Composable
+fun MineScreen(viewModel: MainViewModel) {
+    val cloudConfig by viewModel.cloudConfig.collectAsState()
+    val devices by viewModel.devices.collectAsState()
+    val isBusy by viewModel.isBusy.collectAsState()
+
+    var region by remember(cloudConfig.region) { mutableStateOf(cloudConfig.region) }
+    var countryCode by remember(cloudConfig.countryCode) { mutableStateOf(cloudConfig.countryCode) }
+    var account by remember(cloudConfig.account) { mutableStateOf(cloudConfig.account) }
+    var password by remember { mutableStateOf("") }
+    var appId by remember(cloudConfig.appId) { mutableStateOf(cloudConfig.appId) }
+    var appSecret by remember(cloudConfig.appSecret) { mutableStateOf(cloudConfig.appSecret) }
+    var regionExpanded by remember { mutableStateOf(false) }
+
+    var jsonDialogMode by remember { mutableStateOf<String?>(null) } // "export" | "import"
+    var jsonText by remember { mutableStateOf("") }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(EwelinkBgTop, EwelinkBg, EwelinkBg)))
+    ) {
+        Text(
+            text = "账号与设置",
+            fontSize = 19.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = EwelinkTextPrimary,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
+        )
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Cloud Account Card
+            item {
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = EwelinkCard)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "易微联云端账号",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = EwelinkTextPrimary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = if (cloudConfig.isLoggedIn) "已登录" else "未登录",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = if (cloudConfig.isLoggedIn) RemoteGreen else EwelinkTextSecondary
+                            )
+                        }
+
+                        if (cloudConfig.isLoggedIn) {
+                            Text(
+                                text = "当前账号：${cloudConfig.account}（区域：${cloudConfig.region.uppercase()}），已缓存设备 ${devices.size} 台。",
+                                fontSize = 13.sp,
+                                color = EwelinkTextSecondary
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    onClick = { viewModel.syncCloudDevices() },
+                                    enabled = !isBusy,
+                                    colors = ButtonDefaults.buttonColors(containerColor = EwelinkBlue),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(if (isBusy) "同步中..." else "同步设备与 Key")
+                                }
+                                OutlinedButton(
+                                    onClick = { viewModel.logoutEwelink() },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("退出登录")
+                                }
+                            }
+                        } else {
+                            Text(
+                                text = "登录后可自动同步所有易微联设备及 LAN 控制所需的 deviceKey。云端接口需填写你在 dev.ewelink.cc 申请的 AppID 和 AppSecret。",
+                                fontSize = 12.sp,
+                                color = EwelinkTextSecondary,
+                                lineHeight = 18.sp
+                            )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = { regionExpanded = true },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    val label = when (region) {
+                                        "cn" -> "中国大陆 (cn)"
+                                        "as" -> "亚太 (as)"
+                                        "us" -> "北美 (us)"
+                                        "eu" -> "欧洲 (eu)"
+                                        else -> region
+                                    }
+                                    Text(label, fontSize = 12.sp)
+                                }
+                                DropdownMenu(
+                                    expanded = regionExpanded,
+                                    onDismissRequest = { regionExpanded = false }
+                                ) {
+                                    listOf(
+                                        "cn" to "中国大陆 (cn)",
+                                        "as" to "亚太 (as)",
+                                        "us" to "北美 (us)",
+                                        "eu" to "欧洲 (eu)"
+                                    ).forEach { (code, title) ->
+                                        DropdownMenuItem(
+                                            text = { Text(title) },
+                                            onClick = {
+                                                region = code
+                                                regionExpanded = false
+                                            }
+                                        )
+                                    }
+                                }
+
+                                OutlinedTextField(
+                                    value = countryCode,
+                                    onValueChange = { countryCode = it },
+                                    label = { Text("区号") },
+                                    singleLine = true,
+                                    modifier = Modifier.width(100.dp)
+                                )
+                            }
+
+                            OutlinedTextField(
+                                value = account,
+                                onValueChange = { account = it },
+                                label = { Text("手机号或邮箱") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            OutlinedTextField(
+                                value = password,
+                                onValueChange = { password = it },
+                                label = { Text("易微联密码") },
+                                visualTransformation = PasswordVisualTransformation(),
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            OutlinedTextField(
+                                value = appId,
+                                onValueChange = { appId = it },
+                                label = { Text("开发者 AppID (dev.ewelink.cc)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            OutlinedTextField(
+                                value = appSecret,
+                                onValueChange = { appSecret = it },
+                                label = { Text("开发者 AppSecret") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            Button(
+                                onClick = {
+                                    viewModel.loginEwelink(
+                                        region = region,
+                                        account = account,
+                                        countryCode = countryCode,
+                                        password = password,
+                                        appId = appId,
+                                        appSecret = appSecret
+                                    )
+                                },
+                                enabled = !isBusy,
+                                colors = ButtonDefaults.buttonColors(containerColor = EwelinkBlue),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(if (isBusy) "正在登录并同步..." else "登录并同步设备")
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Backup / Restore JSON card
+            item {
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = EwelinkCard)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "设备配置备份与导入 (LAN / deviceKey)",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = EwelinkTextPrimary
+                        )
+                        Text(
+                            text = "如果不想在手机端输入账号，也可以把从别处导出的设备 JSON（含 deviceId 和 deviceKey）直接粘贴导入，即可纯局域网控制。",
+                            fontSize = 12.sp,
+                            color = EwelinkTextSecondary,
+                            lineHeight = 18.sp
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = {
+                                    jsonText = viewModel.exportDevicesJson()
+                                    jsonDialogMode = "export"
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("导出配置 JSON", fontSize = 12.sp)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    jsonText = ""
+                                    jsonDialogMode = "import"
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("导入配置 JSON", fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Hardware status card
+            item {
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = EwelinkCard)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "本机硬件与协议说明",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = EwelinkTextPrimary
+                        )
+                        Text(
+                            text = "• 手机红外发射器：${if (viewModel.hasIrEmitter) "支持 (CVTE 38kHz NEC 0x8890)" else "未检测到（请使用电视 LAN 模式）"}",
+                            fontSize = 12.sp,
+                            color = EwelinkTextSecondary
+                        )
+                        Text(
+                            text = "• 电视 LAN 协议：_share._tcp mDNS + WebSocket Protobuf",
+                            fontSize = 12.sp,
+                            color = EwelinkTextSecondary
+                        )
+                        Text(
+                            text = "• 易微联 LAN 协议：_ewelink._tcp mDNS + 8081 AES-CBC",
+                            fontSize = 12.sp,
+                            color = EwelinkTextSecondary
+                        )
+                    }
+                }
+            }
+
+            item { Spacer(modifier = Modifier.height(12.dp)) }
+        }
+    }
+
+    if (jsonDialogMode != null) {
+        val isImport = jsonDialogMode == "import"
+        AlertDialog(
+            onDismissRequest = { jsonDialogMode = null },
+            title = { Text(if (isImport) "导入设备 JSON" else "导出设备 JSON") },
+            text = {
+                OutlinedTextField(
+                    value = jsonText,
+                    onValueChange = { if (isImport) jsonText = it },
+                    readOnly = !isImport,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(220.dp)
+                )
+            },
+            confirmButton = {
+                if (isImport) {
+                    Button(
+                        onClick = {
+                            viewModel.importDevicesJson(jsonText)
+                            jsonDialogMode = null
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = EwelinkBlue)
+                    ) {
+                        Text("确认导入")
+                    }
+                } else {
+                    TextButton(onClick = { jsonDialogMode = null }) {
+                        Text("关闭")
+                    }
+                }
+            },
+            dismissButton = {
+                if (isImport) {
+                    TextButton(onClick = { jsonDialogMode = null }) {
+                        Text("取消")
+                    }
+                }
+            }
+        )
+    }
+}
