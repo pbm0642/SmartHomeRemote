@@ -45,10 +45,10 @@ object CvteIrTransmitter {
     }
 
     /**
-     * Generates the 68-element microsecond pulse array matching NecPattern.b() in base(1).apk:
+     * Generates the 68-element microsecond pulse array matching NecPattern.b()/d()/e() in base(1).apk:
      * - Leader: 9000, 4500
-     * - User code 16-bit (0x8890, MSB-first 16 bits)
-     * - Key code 8-bit (MSB-first 8 bits) + inverted 8-bit
+     * - User code 16-bit (0x8890): high byte (0x88) first, low byte (0x90) second, each byte LSB-first
+     * - Key code 8-bit + inverted 8-bit, each byte LSB-first
      * - Trailer: 560, 2000
      */
     fun buildNecPattern(userCode: Int, keyCode: Int): IntArray {
@@ -56,41 +56,28 @@ object CvteIrTransmitter {
         pattern[0] = 9000
         pattern[1] = 4500
 
+        val highUserByte = (userCode ushr 8) and 0xFF
+        val lowUserByte = userCode and 0xFF
+        val keyByte = keyCode and 0xFF
+        val invKeyByte = keyCode.inv() and 0xFF
+
         var idx = 2
-        val userBits = toBinaryFixed(userCode and 0xFFFF, 16)
-        val userPulses = encodeBitsToPulses(userBits)
-        System.arraycopy(userPulses, 0, pattern, idx, userPulses.size)
-        idx += userPulses.size
-
-        val keyBits = toBinaryFixed(keyCode and 0xFF, 8)
-        val keyPulses = encodeBitsToPulses(keyBits)
-        System.arraycopy(keyPulses, 0, pattern, idx, keyPulses.size)
-        idx += keyPulses.size
-
-        val invBits = buildString(8) {
-            for (ch in keyBits) {
-                append(if (ch == '0') '1' else '0')
-            }
-        }
-        val invPulses = encodeBitsToPulses(invBits)
-        System.arraycopy(invPulses, 0, pattern, idx, invPulses.size)
-        idx += invPulses.size
+        idx = writeByteLsbFirst(pattern, idx, highUserByte)
+        idx = writeByteLsbFirst(pattern, idx, lowUserByte)
+        idx = writeByteLsbFirst(pattern, idx, keyByte)
+        idx = writeByteLsbFirst(pattern, idx, invKeyByte)
 
         pattern[idx++] = 560
         pattern[idx] = 2000
         return pattern
     }
 
-    private fun toBinaryFixed(value: Int, width: Int): String {
-        return Integer.toBinaryString(value).padStart(width, '0').takeLast(width)
-    }
-
-    private fun encodeBitsToPulses(bits: String): IntArray {
-        val out = IntArray(bits.length * 2)
-        for (i in bits.indices) {
-            out[i * 2] = 565
-            out[i * 2 + 1] = if (bits[i] == '0') 565 else 1690
+    private fun writeByteLsbFirst(target: IntArray, startIdx: Int, byteValue: Int): Int {
+        var idx = startIdx
+        for (bit in 0 until 8) {
+            target[idx++] = 565
+            target[idx++] = if (((byteValue ushr bit) and 1) == 0) 565 else 1690
         }
-        return out
+        return idx
     }
 }
