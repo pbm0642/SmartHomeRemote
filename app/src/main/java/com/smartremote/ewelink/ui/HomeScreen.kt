@@ -301,13 +301,14 @@ private fun TvRemoteAsEwelinkCard(
     onQuickPower: () -> Unit
 ) {
     val badgeText = if (remoteMode == RemoteTransportMode.IR) "IR" else "LAN"
+    val badgeColor = if (remoteMode == RemoteTransportMode.IR) RemoteGreen else EwelinkBlue
     val subtitle = when {
         remoteMode == RemoteTransportMode.LAN && tvConnected ->
-            "Wi-Fi 已连接 · ${tvName ?: "电视"}"
+            "LAN 已连接 · ${tvName ?: "电视"}"
         remoteMode == RemoteTransportMode.LAN ->
-            "LAN 待连接 · 点击进入配对遥控"
+            "LAN 模式 · 点击进入连接电视"
         hasIr ->
-            "点击进入遥控器 · 红外直控就绪"
+            "点击进入遥控器 · 红外直控"
         else ->
             "点击进入遥控器 · 请切到 LAN 模式"
     }
@@ -320,77 +321,74 @@ private fun TvRemoteAsEwelinkCard(
         colors = CardDefaults.cardColors(containerColor = EwelinkCard),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            // Top-right badge just like eWeLink card corner icon
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = if (remoteMode == RemoteTransportMode.IR) Color(0xFFEAF7EE) else Color(0xFFEBF2FE),
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 8.dp, end = 10.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 18.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier.size(48.dp),
+                contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = badgeText,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (remoteMode == RemoteTransportMode.IR) RemoteGreen else EwelinkBlue,
-                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                Icon(
+                    imageVector = Icons.Outlined.Tv,
+                    contentDescription = null,
+                    tint = EwelinkBlue,
+                    modifier = Modifier.size(38.dp)
                 )
             }
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 20.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier.size(48.dp),
-                    contentAlignment = Alignment.Center
-                ) {
+            Spacer(modifier = Modifier.width(14.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "电视遥控器",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = EwelinkTextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
                     Icon(
-                        imageVector = Icons.Outlined.Tv,
+                        imageVector = Icons.Rounded.SettingsRemote,
                         contentDescription = null,
                         tint = EwelinkBlue,
-                        modifier = Modifier.size(38.dp)
+                        modifier = Modifier.size(16.dp)
                     )
-                }
-
-                Spacer(modifier = Modifier.width(14.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = badgeColor.copy(alpha = 0.12f)
+                    ) {
                         Text(
-                            text = "电视遥控器",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = EwelinkTextPrimary
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Icon(
-                            imageVector = Icons.Rounded.SettingsRemote,
-                            contentDescription = null,
-                            tint = EwelinkBlue,
-                            modifier = Modifier.size(16.dp)
+                            text = badgeText,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = badgeColor,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = subtitle,
-                        fontSize = 12.sp,
-                        color = EwelinkTextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
                 }
-
-                Spacer(modifier = Modifier.width(10.dp))
-
-                PowerCircleButton(
-                    isOn = tvConnected,
-                    onClick = onQuickPower
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = subtitle,
+                    fontSize = 12.sp,
+                    color = EwelinkTextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            PowerCircleButton(
+                isOn = tvConnected,
+                onClick = onQuickPower
+            )
         }
     }
 }
@@ -432,92 +430,90 @@ private fun EwelinkDeviceCard(
         colors = CardDefaults.cardColors(containerColor = EwelinkCard),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = badgeColor.copy(alpha = 0.1f),
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 8.dp, end = 10.dp)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 18.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = badgeLabel,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = badgeColor,
-                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                )
-            }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 18.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
+                Box(
+                    modifier = Modifier.size(48.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(
-                        modifier = Modifier.size(48.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        val icon = when (device.iconType) {
-                            DeviceIconType.LIGHT -> Icons.Outlined.Lightbulb
-                            DeviceIconType.SOCKET -> Icons.Outlined.Power
-                            DeviceIconType.SWITCH -> Icons.Outlined.ToggleOn
-                            DeviceIconType.GENERIC -> Icons.Rounded.DevicesOther
-                        }
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = null,
-                            tint = if (isOn) EwelinkBlue else Color(0xFF7CA9EE),
-                            modifier = Modifier.size(36.dp)
-                        )
+                    val icon = when (device.iconType) {
+                        DeviceIconType.LIGHT -> Icons.Outlined.Lightbulb
+                        DeviceIconType.SOCKET -> Icons.Outlined.Power
+                        DeviceIconType.SWITCH -> Icons.Outlined.ToggleOn
+                        DeviceIconType.GENERIC -> Icons.Rounded.DevicesOther
                     }
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = if (isOn) EwelinkBlue else Color(0xFF7CA9EE),
+                        modifier = Modifier.size(36.dp)
+                    )
+                }
 
-                    Spacer(modifier = Modifier.width(14.dp))
+                Spacer(modifier = Modifier.width(14.dp))
 
-                    Column(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = device.name,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Medium,
                             color = EwelinkTextPrimary,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = subText,
-                            fontSize = 12.sp,
-                            color = EwelinkTextSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = badgeColor.copy(alpha = 0.12f)
+                        ) {
+                            Text(
+                                text = badgeLabel,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = badgeColor,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
                     }
-
-                    Spacer(modifier = Modifier.width(10.dp))
-
-                    PowerCircleButton(isOn = isOn, onClick = onToggleMain)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = subText,
+                        fontSize = 12.sp,
+                        color = EwelinkTextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
 
-                if (device.isMultiChannel) {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        device.channels.forEachIndexed { idx, chOn ->
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = if (chOn) EwelinkBlue else Color(0xFFF1F5F9),
-                                modifier = Modifier.clickable { onToggleChannel(idx) }
-                            ) {
-                                Text(
-                                    text = "通道 ${idx + 1}",
-                                    fontSize = 12.sp,
-                                    color = if (chOn) Color.White else EwelinkTextSecondary,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                )
-                            }
+                Spacer(modifier = Modifier.width(12.dp))
+
+                PowerCircleButton(isOn = isOn, onClick = onToggleMain)
+            }
+
+            if (device.isMultiChannel) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    device.channels.forEachIndexed { idx, chOn ->
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (chOn) EwelinkBlue else Color(0xFFF1F5F9),
+                            modifier = Modifier.clickable { onToggleChannel(idx) }
+                        ) {
+                            Text(
+                                text = "通道 ${idx + 1}",
+                                fontSize = 12.sp,
+                                color = if (chOn) Color.White else EwelinkTextSecondary,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
                         }
                     }
                 }

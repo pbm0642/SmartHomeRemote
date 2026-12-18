@@ -378,10 +378,12 @@ class EwelinkCloudClient {
                             if (deviceId.isBlank()) continue
 
                             val name = item.optString("name", deviceId)
+                            val uiid = item.optJSONObject("extra")?.optInt("uiid", 1) ?: 1
                             val params = item.optJSONObject("params")
                             val switchesArr = params?.optJSONArray("switches")
                             val channels = if (switchesArr != null && switchesArr.length() > 0) {
-                                List(switchesArr.length()) { idx ->
+                                val count = channelCountForUiid(item, uiid, switchesArr.length())
+                                List(count) { idx ->
                                     switchesArr.optJSONObject(idx)
                                         ?.optString("switch")
                                         .equals("on", ignoreCase = true)
@@ -391,7 +393,6 @@ class EwelinkCloudClient {
                             }
                             val singleOn = params?.optString("switch")
                                 .equals("on", ignoreCase = true)
-                            val uiid = item.optJSONObject("extra")?.optInt("uiid", 1) ?: 1
 
                             add(
                                 SmartDevice(
@@ -426,7 +427,8 @@ class EwelinkCloudClient {
             }
 
             val stateStr = if (targetOn) "on" else "off"
-            val paramsObj = if (device.isMultiChannel || channelIndex != null) {
+            val useSwitchesArray = device.channels.isNotEmpty() || channelIndex != null
+            val paramsObj = if (useSwitchesArray) {
                 val idx = channelIndex ?: 0
                 val arr = JSONArray().apply {
                     put(
@@ -464,6 +466,23 @@ class EwelinkCloudClient {
                 val error = obj.optInt("error", -1)
                 if (error != 0) {
                     throw IllegalStateException("云端控制失败 [$error]: ${obj.optString("msg")}")
+                }
+            }
+        }
+    }
+
+    private fun channelCountForUiid(item: JSONObject, uiid: Int, rawCount: Int): Int {
+        return when (uiid) {
+            1, 5, 6, 14, 15, 22, 32, 36, 44, 59, 77, 78, 103, 104, 138, 160, 190, 209 -> 1
+            2, 7, 139, 141, 161, 210 -> minOf(2, rawCount)
+            3, 8, 140, 162, 211 -> minOf(3, rawCount)
+            4, 9, 126, 163, 212 -> minOf(4, rawCount)
+            else -> {
+                val tagChannels = item.optJSONObject("tags")?.optJSONObject("ck_channel_name")
+                if (tagChannels != null && tagChannels.length() > 0) {
+                    tagChannels.length().coerceIn(1, rawCount)
+                } else {
+                    rawCount
                 }
             }
         }

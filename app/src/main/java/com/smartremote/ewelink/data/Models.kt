@@ -48,6 +48,10 @@ data class TvDevice(
     val mac: String = ""
 )
 
+const val DEFAULT_EWELINK_APP_ID = "rKpwk7DL8x1xrj5lyoAKu2Yp98EtNZTv"
+const val DEFAULT_EWELINK_APP_SECRET = "eJXBN8UnuCkwDti0QdyOGGCr1nmMz9Yv"
+const val DEFAULT_EWELINK_REDIRECT_URL = "http://127.0.0.1:8000/redirectUrl"
+
 data class CloudConfig(
     val region: String = "cn",
     val account: String = "",
@@ -55,9 +59,9 @@ data class CloudConfig(
     val accessToken: String = "",
     val refreshToken: String = "",
     val apiKey: String = "",
-    val appId: String = "",
-    val appSecret: String = "",
-    val redirectUrl: String = "http://127.0.0.1:8000/redirectUrl"
+    val appId: String = DEFAULT_EWELINK_APP_ID,
+    val appSecret: String = DEFAULT_EWELINK_APP_SECRET,
+    val redirectUrl: String = DEFAULT_EWELINK_REDIRECT_URL
 ) {
     val isLoggedIn: Boolean
         get() = accessToken.isNotBlank()

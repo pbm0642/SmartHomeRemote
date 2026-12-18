@@ -3,5 +3,6 @@
     <style name="Theme.SmartHomeRemote" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:statusBarColor">#EEF4FB</item>
         <item name="android:navigationBarColor">#FFFFFF</item>
+        <item name="android:windowLightStatusBar">true</item>
     </style>
 </resources>

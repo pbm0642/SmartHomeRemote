@@ -10,6 +10,9 @@ class AppPreferences(context: Context) {
         context.getSharedPreferences("smart_home_remote_prefs", Context.MODE_PRIVATE)
 
     fun loadCloudConfig(): CloudConfig {
+        val storedAppId = prefs.getString(KEY_APP_ID, null)?.takeIf { it.isNotBlank() }
+        val storedSecret = prefs.getString(KEY_APP_SECRET, null)?.takeIf { it.isNotBlank() }
+        val storedRedirect = prefs.getString(KEY_REDIRECT_URL, null)?.takeIf { it.isNotBlank() }
         return CloudConfig(
             region = prefs.getString(KEY_REGION, "cn") ?: "cn",
             account = prefs.getString(KEY_ACCOUNT, "") ?: "",
@@ -17,10 +20,9 @@ class AppPreferences(context: Context) {
             accessToken = prefs.getString(KEY_ACCESS_TOKEN, "") ?: "",
             refreshToken = prefs.getString(KEY_REFRESH_TOKEN, "") ?: "",
             apiKey = prefs.getString(KEY_API_KEY, "") ?: "",
-            appId = prefs.getString(KEY_APP_ID, "") ?: "",
-            appSecret = prefs.getString(KEY_APP_SECRET, "") ?: "",
-            redirectUrl = prefs.getString(KEY_REDIRECT_URL, DEFAULT_REDIRECT_URL)
-                ?: DEFAULT_REDIRECT_URL
+            appId = storedAppId ?: DEFAULT_EWELINK_APP_ID,
+            appSecret = storedSecret ?: DEFAULT_EWELINK_APP_SECRET,
+            redirectUrl = storedRedirect ?: DEFAULT_EWELINK_REDIRECT_URL
         )
     }
 
@@ -172,7 +174,6 @@ class AppPreferences(context: Context) {
         private const val KEY_APP_ID = "cloud_app_id"
         private const val KEY_APP_SECRET = "cloud_app_secret"
         private const val KEY_REDIRECT_URL = "cloud_redirect_url"
-        private const val DEFAULT_REDIRECT_URL = "http://127.0.0.1:8000/redirectUrl"
         private const val KEY_CONTROL_MODE = "control_mode"
         private const val KEY_REMOTE_MODE = "remote_transport_mode"
         private const val KEY_LAST_TV = "last_tv_json"

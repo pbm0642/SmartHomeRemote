@@ -185,7 +185,7 @@ class EwelinkLanClient(context: Context) {
                 ?: throw IllegalStateException("未发现设备局域网 IP，请先在局域网页面扫描")
 
             val stateStr = if (targetOn) "on" else "off"
-            val isMulti = device.isMultiChannel || channelIndex != null
+            val isMulti = device.channels.isNotEmpty() || channelIndex != null
             val endpoint = if (isMulti) "switches" else "switch"
 
             val dataJson = if (isMulti) {

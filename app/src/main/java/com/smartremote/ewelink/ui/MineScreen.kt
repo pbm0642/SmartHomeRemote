@@ -79,6 +79,7 @@ fun MineScreen(viewModel: MainViewModel) {
     var appSecret by remember(cloudConfig.appSecret) { mutableStateOf(cloudConfig.appSecret) }
     var redirectUrl by remember(cloudConfig.redirectUrl) { mutableStateOf(cloudConfig.redirectUrl) }
     var regionExpanded by remember { mutableStateOf(false) }
+    var showAdvancedCredentials by remember { mutableStateOf(false) }
 
     var oauthWebUrl by remember { mutableStateOf<String?>(null) }
     var jsonDialogMode by remember { mutableStateOf<String?>(null) } // "export" | "import"
@@ -152,7 +153,7 @@ fun MineScreen(viewModel: MainViewModel) {
                             }
                         } else {
                             Text(
-                                text = "填写易微联账号密码与 dev.ewelink.cc 的 APPID / APP SECRET，点击下方主按钮即可直连国内授权接口（无需加载海外网页）并同步所有设备与 deviceKey。",
+                                text = "直接输入你的易微联手机号/邮箱和密码即可登录并同步所有设备（开放平台凭证已默认配置好）。",
                                 fontSize = 12.sp,
                                 color = EwelinkTextSecondary,
                                 lineHeight = 18.sp
@@ -222,30 +223,6 @@ fun MineScreen(viewModel: MainViewModel) {
                                 modifier = Modifier.fillMaxWidth()
                             )
 
-                            OutlinedTextField(
-                                value = appId,
-                                onValueChange = { appId = it },
-                                label = { Text("开发者 APPID") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-
-                            OutlinedTextField(
-                                value = appSecret,
-                                onValueChange = { appSecret = it },
-                                label = { Text("开发者 APP SECRET") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-
-                            OutlinedTextField(
-                                value = redirectUrl,
-                                onValueChange = { redirectUrl = it },
-                                label = { Text("跳转地址 (须与控制台一致)") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-
                             Button(
                                 onClick = {
                                     viewModel.loginEwelinkOAuthDirect(
@@ -262,25 +239,65 @@ fun MineScreen(viewModel: MainViewModel) {
                                 colors = ButtonDefaults.buttonColors(containerColor = EwelinkBlue),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text(if (isBusy) "正在授权并同步..." else "OAuth 一键登录并同步设备（推荐）")
+                                Text(if (isBusy) "正在登录并同步..." else "登录并同步设备")
                             }
 
-                            OutlinedButton(
-                                onClick = {
-                                    val url = viewModel.prepareOAuthLoginUrl(
-                                        appId = appId,
-                                        appSecret = appSecret,
-                                        redirectUrl = redirectUrl,
-                                        region = region
-                                    )
-                                    if (url != null) {
-                                        oauthWebUrl = url
-                                    }
-                                },
-                                enabled = !isBusy,
-                                modifier = Modifier.fillMaxWidth()
+                            TextButton(
+                                onClick = { showAdvancedCredentials = !showAdvancedCredentials },
+                                modifier = Modifier.align(Alignment.End)
                             ) {
-                                Text("网页授权登录（备用）", fontSize = 13.sp)
+                                Text(
+                                    text = if (showAdvancedCredentials) {
+                                        "高级设置：开放平台凭证（已默认填好） ▲"
+                                    } else {
+                                        "高级设置：开放平台凭证（已默认填好） ▼"
+                                    },
+                                    fontSize = 12.sp
+                                )
+                            }
+
+                            if (showAdvancedCredentials) {
+                                OutlinedTextField(
+                                    value = appId,
+                                    onValueChange = { appId = it },
+                                    label = { Text("开发者 APPID") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+
+                                OutlinedTextField(
+                                    value = appSecret,
+                                    onValueChange = { appSecret = it },
+                                    label = { Text("开发者 APP SECRET") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+
+                                OutlinedTextField(
+                                    value = redirectUrl,
+                                    onValueChange = { redirectUrl = it },
+                                    label = { Text("跳转地址 (须与控制台一致)") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+
+                                OutlinedButton(
+                                    onClick = {
+                                        val url = viewModel.prepareOAuthLoginUrl(
+                                            appId = appId,
+                                            appSecret = appSecret,
+                                            redirectUrl = redirectUrl,
+                                            region = region
+                                        )
+                                        if (url != null) {
+                                            oauthWebUrl = url
+                                        }
+                                    },
+                                    enabled = !isBusy,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("网页授权登录（备用）", fontSize = 13.sp)
+                                }
                             }
                         }
                     }
