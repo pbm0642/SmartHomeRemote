@@ -12,6 +12,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import java.net.URLEncoder
 import java.security.SecureRandom
 import java.util.concurrent.TimeUnit
 import javax.crypto.Mac
@@ -36,6 +37,100 @@ class EwelinkCloudClient {
             "us" -> "https://us-apia.coolkit.cc"
             "eu" -> "https://eu-apia.coolkit.cc"
             else -> "https://cn-apia.coolkit.cn"
+        }
+    }
+
+    fun buildOAuthLoginUrl(
+        appId: String,
+        appSecret: String,
+        redirectUrl: String
+    ): String {
+        val cleanAppId = appId.trim()
+        val cleanSecret = appSecret.trim()
+        val cleanRedirect = redirectUrl.trim()
+        val seq = System.currentTimeMillis().toString()
+        val nonce = generateNonce()
+        val state = generateNonce()
+        val sign = hmacSha256Base64("${cleanAppId}_$seq", cleanSecret)
+        val encodedSign = URLEncoder.encode(sign, "UTF-8")
+        val encodedRedirect = URLEncoder.encode(cleanRedirect, "UTF-8")
+        return "https://c2ccdn.coolkit.cc/oauth/index.html" +
+            "?clientId=$cleanAppId" +
+            "&seq=$seq" +
+            "&authorization=$encodedSign" +
+            "&redirectUrl=$encodedRedirect" +
+            "&grantType=authorization_code" +
+            "&state=$state" +
+            "&nonce=$nonce"
+    }
+
+    suspend fun exchangeOAuthToken(
+        region: String,
+        code: String,
+        redirectUrl: String,
+        appId: String,
+        appSecret: String
+    ): Result<LoginResult> = withContext(Dispatchers.IO) {
+        runCatching {
+            val cleanAppId = appId.trim()
+            val cleanSecret = appSecret.trim()
+            val cleanRedirect = redirectUrl.trim()
+            val cleanCode = code.trim()
+            if (cleanCode.isEmpty()) {
+                throw IllegalArgumentException("未获取到授权码 (code)")
+            }
+
+            val body = JSONObject().apply {
+                put("code", cleanCode)
+                put("redirectUrl", cleanRedirect)
+                put("grantType", "authorization_code")
+            }.toString()
+
+            val nonce = generateNonce()
+            val sign = hmacSha256Base64(body, cleanSecret)
+            val url = "${hostForRegion(region)}/v2/user/oauth/token"
+
+            val request = Request.Builder()
+                .url(url)
+                .addHeader("X-CK-Appid", cleanAppId)
+                .addHeader("X-CK-Nonce", nonce)
+                .addHeader("Authorization", "Sign $sign")
+                .addHeader("Content-Type", "application/json; charset=utf-8")
+                .post(body.toRequestBody(JSON_MEDIA_TYPE))
+                .build()
+
+            httpClient.newCall(request).execute().use { resp ->
+                val raw = resp.body?.string().orEmpty()
+                val obj = runCatching { JSONObject(raw) }.getOrNull()
+                    ?: throw IllegalStateException("换取令牌响应异常 (${resp.code})")
+
+                val error = obj.optInt("error", -1)
+                val data = obj.optJSONObject("data")
+                if (error != 0 || data == null) {
+                    val msg = obj.optString("msg", "未知错误")
+                    throw IllegalStateException("OAuth 授权失败 [$error]: $msg")
+                }
+
+                val accessToken = data.optString("accessToken")
+                    .ifBlank { data.optString("at") }
+                val refreshToken = data.optString("refreshToken")
+                    .ifBlank { data.optString("rt") }
+                if (accessToken.isBlank()) {
+                    throw IllegalStateException("未获取到 accessToken")
+                }
+
+                LoginResult(
+                    config = CloudConfig(
+                        region = region,
+                        account = "OAuth 已授权",
+                        accessToken = accessToken,
+                        refreshToken = refreshToken,
+                        appId = cleanAppId,
+                        appSecret = cleanSecret,
+                        redirectUrl = cleanRedirect
+                    )
+                )
+            }
         }
     }
 

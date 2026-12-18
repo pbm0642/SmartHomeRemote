@@ -1,5 +1,12 @@
 package com.smartremote.ewelink.ui
 
+import android.annotation.SuppressLint
+import android.graphics.Bitmap
+import android.net.Uri
+import android.webkit.CookieManager
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -10,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -22,6 +28,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,9 +42,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.smartremote.ewelink.ui.theme.EwelinkBg
 import com.smartremote.ewelink.ui.theme.EwelinkBgTop
 import com.smartremote.ewelink.ui.theme.EwelinkBlue
@@ -45,6 +54,7 @@ import com.smartremote.ewelink.ui.theme.EwelinkCard
 import com.smartremote.ewelink.ui.theme.EwelinkTextPrimary
 import com.smartremote.ewelink.ui.theme.EwelinkTextSecondary
 import com.smartremote.ewelink.ui.theme.RemoteGreen
+import java.util.concurrent.atomic.AtomicBoolean
 
 @Composable
 fun MineScreen(viewModel: MainViewModel) {
@@ -53,13 +63,12 @@ fun MineScreen(viewModel: MainViewModel) {
     val isBusy by viewModel.isBusy.collectAsState()
 
     var region by remember(cloudConfig.region) { mutableStateOf(cloudConfig.region) }
-    var countryCode by remember(cloudConfig.countryCode) { mutableStateOf(cloudConfig.countryCode) }
-    var account by remember(cloudConfig.account) { mutableStateOf(cloudConfig.account) }
-    var password by remember { mutableStateOf("") }
     var appId by remember(cloudConfig.appId) { mutableStateOf(cloudConfig.appId) }
     var appSecret by remember(cloudConfig.appSecret) { mutableStateOf(cloudConfig.appSecret) }
+    var redirectUrl by remember(cloudConfig.redirectUrl) { mutableStateOf(cloudConfig.redirectUrl) }
     var regionExpanded by remember { mutableStateOf(false) }
 
+    var oauthWebUrl by remember { mutableStateOf<String?>(null) }
     var jsonDialogMode by remember { mutableStateOf<String?>(null) } // "export" | "import"
     var jsonText by remember { mutableStateOf("") }
 
@@ -100,7 +109,7 @@ fun MineScreen(viewModel: MainViewModel) {
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
-                                text = if (cloudConfig.isLoggedIn) "已登录" else "未登录",
+                                text = if (cloudConfig.isLoggedIn) "已授权" else "未登录",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = if (cloudConfig.isLoggedIn) RemoteGreen else EwelinkTextSecondary
@@ -109,7 +118,7 @@ fun MineScreen(viewModel: MainViewModel) {
 
                         if (cloudConfig.isLoggedIn) {
                             Text(
-                                text = "当前账号：${cloudConfig.account}（区域：${cloudConfig.region.uppercase()}），已缓存设备 ${devices.size} 台。",
+                                text = "当前状态：${cloudConfig.account.ifBlank { "OAuth 已授权" }}（区域：${cloudConfig.region.uppercase()}），已缓存设备 ${devices.size} 台。",
                                 fontSize = 13.sp,
                                 color = EwelinkTextSecondary
                             )
@@ -131,26 +140,51 @@ fun MineScreen(viewModel: MainViewModel) {
                             }
                         } else {
                             Text(
-                                text = "登录后可自动同步所有易微联设备及 LAN 控制所需的 deviceKey。云端接口需填写你在 dev.ewelink.cc 申请的 AppID 和 AppSecret。",
+                                text = "开放平台应用类型为 OAuth2.0，请填写 dev.ewelink.cc 控制台的 APPID、APP SECRET 和跳转地址后点击下方按钮在官方页面完成一键授权（无需直接传密码）。",
                                 fontSize = 12.sp,
                                 color = EwelinkTextSecondary,
                                 lineHeight = 18.sp
                             )
 
+                            OutlinedTextField(
+                                value = appId,
+                                onValueChange = { appId = it },
+                                label = { Text("开发者 APPID") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            OutlinedTextField(
+                                value = appSecret,
+                                onValueChange = { appSecret = it },
+                                label = { Text("开发者 APP SECRET") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            OutlinedTextField(
+                                value = redirectUrl,
+                                onValueChange = { redirectUrl = it },
+                                label = { Text("跳转地址 (须与控制台一致)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 OutlinedButton(
                                     onClick = { regionExpanded = true },
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     val label = when (region) {
-                                        "cn" -> "中国大陆 (cn)"
-                                        "as" -> "亚太 (as)"
-                                        "us" -> "北美 (us)"
-                                        "eu" -> "欧洲 (eu)"
-                                        else -> region
+                                        "cn" -> "默认区域：中国大陆 (cn)"
+                                        "as" -> "默认区域：亚太 (as)"
+                                        "us" -> "默认区域：北美 (us)"
+                                        "eu" -> "默认区域：欧洲 (eu)"
+                                        else -> "默认区域：$region"
                                     }
                                     Text(label, fontSize = 12.sp)
                                 }
@@ -173,65 +207,25 @@ fun MineScreen(viewModel: MainViewModel) {
                                         )
                                     }
                                 }
-
-                                OutlinedTextField(
-                                    value = countryCode,
-                                    onValueChange = { countryCode = it },
-                                    label = { Text("区号") },
-                                    singleLine = true,
-                                    modifier = Modifier.width(100.dp)
-                                )
                             }
-
-                            OutlinedTextField(
-                                value = account,
-                                onValueChange = { account = it },
-                                label = { Text("手机号或邮箱") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-
-                            OutlinedTextField(
-                                value = password,
-                                onValueChange = { password = it },
-                                label = { Text("易微联密码") },
-                                visualTransformation = PasswordVisualTransformation(),
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-
-                            OutlinedTextField(
-                                value = appId,
-                                onValueChange = { appId = it },
-                                label = { Text("开发者 AppID (dev.ewelink.cc)") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-
-                            OutlinedTextField(
-                                value = appSecret,
-                                onValueChange = { appSecret = it },
-                                label = { Text("开发者 AppSecret") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
 
                             Button(
                                 onClick = {
-                                    viewModel.loginEwelink(
-                                        region = region,
-                                        account = account,
-                                        countryCode = countryCode,
-                                        password = password,
+                                    val url = viewModel.prepareOAuthLoginUrl(
                                         appId = appId,
-                                        appSecret = appSecret
+                                        appSecret = appSecret,
+                                        redirectUrl = redirectUrl,
+                                        region = region
                                     )
+                                    if (url != null) {
+                                        oauthWebUrl = url
+                                    }
                                 },
                                 enabled = !isBusy,
                                 colors = ButtonDefaults.buttonColors(containerColor = EwelinkBlue),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text(if (isBusy) "正在登录并同步..." else "登录并同步设备")
+                                Text(if (isBusy) "正在授权同步..." else "易微联 OAuth 一键授权登录")
                             }
                         }
                     }
@@ -323,6 +317,28 @@ fun MineScreen(viewModel: MainViewModel) {
         }
     }
 
+    oauthWebUrl?.let { startUrl ->
+        OAuthWebViewDialog(
+            startUrl = startUrl,
+            redirectPrefix = redirectUrl.trim(),
+            onDismiss = { oauthWebUrl = null },
+            onAuthCode = { code, callbackRegion ->
+                oauthWebUrl = null
+                viewModel.completeOAuthLogin(
+                    code = code,
+                    callbackRegion = callbackRegion,
+                    appId = appId,
+                    appSecret = appSecret,
+                    redirectUrl = redirectUrl
+                )
+            },
+            onError = { msg ->
+                oauthWebUrl = null
+                viewModel.notify(msg)
+            }
+        )
+    }
+
     if (jsonDialogMode != null) {
         val isImport = jsonDialogMode == "import"
         AlertDialog(
@@ -363,5 +379,97 @@ fun MineScreen(viewModel: MainViewModel) {
                 }
             }
         )
+    }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun OAuthWebViewDialog(
+    startUrl: String,
+    redirectPrefix: String,
+    onDismiss: () -> Unit,
+    onAuthCode: (code: String, region: String?) -> Unit,
+    onError: (String) -> Unit
+) {
+    val handled = remember(startUrl) { AtomicBoolean(false) }
+
+    fun tryHandleRedirect(view: WebView?, url: String?): Boolean {
+        if (url.isNullOrBlank()) return false
+        val cleanPrefix = redirectPrefix.trimEnd('/')
+        if (!url.startsWith(cleanPrefix, ignoreCase = true)) return false
+        if (!handled.compareAndSet(false, true)) return true
+
+        view?.stopLoading()
+        val uri = Uri.parse(url)
+        val code = uri.getQueryParameter("code")
+        val region = uri.getQueryParameter("region")
+        if (!code.isNullOrBlank()) {
+            onAuthCode(code, region)
+        } else {
+            val err = uri.getQueryParameter("error") ?: "授权已取消或未返回授权码"
+            onError(err)
+        }
+        return true
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = Color.White
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(EwelinkBgTop)
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "易微联官方授权登录",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = EwelinkTextPrimary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = onDismiss) {
+                        Text("关闭")
+                    }
+                }
+
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { context ->
+                        WebView(context).apply {
+                            CookieManager.getInstance().setAcceptCookie(true)
+                            settings.javaScriptEnabled = true
+                            settings.domStorageEnabled = true
+                            settings.useWideViewPort = true
+                            settings.loadWithOverviewMode = true
+                            webViewClient = object : WebViewClient() {
+                                override fun shouldOverrideUrlLoading(
+                                    view: WebView?,
+                                    request: WebResourceRequest?
+                                ): Boolean {
+                                    return tryHandleRedirect(view, request?.url?.toString())
+                                }
+
+                                override fun onPageStarted(
+                                    view: WebView?,
+                                    url: String?,
+                                    favicon: Bitmap?
+                                ) {
+                                    tryHandleRedirect(view, url)
+                                }
+                            }
+                            loadUrl(startUrl)
+                        }
+                    }
+                )
+            }
+        }
     }
 }

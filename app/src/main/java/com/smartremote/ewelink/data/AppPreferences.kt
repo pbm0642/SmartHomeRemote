@@ -15,9 +15,12 @@ class AppPreferences(context: Context) {
             account = prefs.getString(KEY_ACCOUNT, "") ?: "",
             countryCode = prefs.getString(KEY_COUNTRY_CODE, "+86") ?: "+86",
             accessToken = prefs.getString(KEY_ACCESS_TOKEN, "") ?: "",
+            refreshToken = prefs.getString(KEY_REFRESH_TOKEN, "") ?: "",
             apiKey = prefs.getString(KEY_API_KEY, "") ?: "",
             appId = prefs.getString(KEY_APP_ID, "") ?: "",
-            appSecret = prefs.getString(KEY_APP_SECRET, "") ?: ""
+            appSecret = prefs.getString(KEY_APP_SECRET, "") ?: "",
+            redirectUrl = prefs.getString(KEY_REDIRECT_URL, DEFAULT_REDIRECT_URL)
+                ?: DEFAULT_REDIRECT_URL
         )
     }
 
@@ -27,9 +30,11 @@ class AppPreferences(context: Context) {
             .putString(KEY_ACCOUNT, config.account)
             .putString(KEY_COUNTRY_CODE, config.countryCode)
             .putString(KEY_ACCESS_TOKEN, config.accessToken)
+            .putString(KEY_REFRESH_TOKEN, config.refreshToken)
             .putString(KEY_API_KEY, config.apiKey)
             .putString(KEY_APP_ID, config.appId)
             .putString(KEY_APP_SECRET, config.appSecret)
+            .putString(KEY_REDIRECT_URL, config.redirectUrl)
             .apply()
     }
 
@@ -162,9 +167,12 @@ class AppPreferences(context: Context) {
         private const val KEY_ACCOUNT = "cloud_account"
         private const val KEY_COUNTRY_CODE = "cloud_country_code"
         private const val KEY_ACCESS_TOKEN = "cloud_access_token"
+        private const val KEY_REFRESH_TOKEN = "cloud_refresh_token"
         private const val KEY_API_KEY = "cloud_api_key"
         private const val KEY_APP_ID = "cloud_app_id"
         private const val KEY_APP_SECRET = "cloud_app_secret"
+        private const val KEY_REDIRECT_URL = "cloud_redirect_url"
+        private const val DEFAULT_REDIRECT_URL = "http://127.0.0.1:8000/redirectUrl"
         private const val KEY_CONTROL_MODE = "control_mode"
         private const val KEY_REMOTE_MODE = "remote_transport_mode"
         private const val KEY_LAST_TV = "last_tv_json"

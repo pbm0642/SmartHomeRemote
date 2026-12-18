@@ -234,6 +234,62 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun prepareOAuthLoginUrl(
+        appId: String,
+        appSecret: String,
+        redirectUrl: String,
+        region: String
+    ): String? {
+        val cleanAppId = appId.trim()
+        val cleanSecret = appSecret.trim()
+        val cleanRedirect = redirectUrl.trim()
+        if (cleanAppId.isEmpty() || cleanSecret.isEmpty()) {
+            notify("请先填写 AppID 和 AppSecret")
+            return null
+        }
+        if (!cleanRedirect.startsWith("http://") && !cleanRedirect.startsWith("https://")) {
+            notify("跳转地址须与控制台一致（如 http://127.0.0.1:8000/redirectUrl）")
+            return null
+        }
+        val updated = _cloudConfig.value.copy(
+            region = region,
+            appId = cleanAppId,
+            appSecret = cleanSecret,
+            redirectUrl = cleanRedirect
+        )
+        _cloudConfig.value = updated
+        prefs.saveCloudConfig(updated)
+        return cloudClient.buildOAuthLoginUrl(cleanAppId, cleanSecret, cleanRedirect)
+    }
+
+    fun completeOAuthLogin(
+        code: String,
+        callbackRegion: String?,
+        appId: String,
+        appSecret: String,
+        redirectUrl: String
+    ) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val targetRegion = callbackRegion?.takeIf { it.isNotBlank() } ?: _cloudConfig.value.region
+            val res = cloudClient.exchangeOAuthToken(
+                region = targetRegion,
+                code = code,
+                redirectUrl = redirectUrl,
+                appId = appId,
+                appSecret = appSecret
+            )
+            res.onSuccess { result ->
+                _cloudConfig.value = result.config
+                prefs.saveCloudConfig(result.config)
+                syncDevicesInternal(result.config)
+            }.onFailure { err ->
+                notify(err.message ?: "OAuth 授权失败")
+            }
+            _isBusy.value = false
+        }
+    }
+
     fun loginEwelink(
         region: String,
         account: String,
@@ -292,6 +348,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val finalList = merged + manualOnly
             _devices.value = finalList
             prefs.saveDevices(finalList)
+            if (config.apiKey.isBlank()) {
+                val firstApiKey = cloudList.firstOrNull { it.apiKey.isNotBlank() }?.apiKey
+                if (!firstApiKey.isNullOrBlank()) {
+                    val updatedCfg = _cloudConfig.value.copy(apiKey = firstApiKey)
+                    _cloudConfig.value = updatedCfg
+                    prefs.saveCloudConfig(updatedCfg)
+                }
+            }
             notify("已同步 ${cloudList.size} 台易微联设备")
         }.onFailure { err ->
             notify(err.message ?: "同步设备失败")
@@ -300,7 +364,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun logoutEwelink() {
         val current = _cloudConfig.value
-        val cleared = current.copy(accessToken = "", apiKey = "")
+        val cleared = current.copy(accessToken = "", refreshToken = "", apiKey = "")
         _cloudConfig.value = cleared
         prefs.saveCloudConfig(cleared)
         notify("已退出云端登录（已缓存的 LAN 设备与 deviceKey 保留）")

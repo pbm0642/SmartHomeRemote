@@ -53,9 +53,11 @@ data class CloudConfig(
     val account: String = "",
     val countryCode: String = "+86",
     val accessToken: String = "",
+    val refreshToken: String = "",
     val apiKey: String = "",
     val appId: String = "",
-    val appSecret: String = ""
+    val appSecret: String = "",
+    val redirectUrl: String = "http://127.0.0.1:8000/redirectUrl"
 ) {
     val isLoggedIn: Boolean
         get() = accessToken.isNotBlank()
