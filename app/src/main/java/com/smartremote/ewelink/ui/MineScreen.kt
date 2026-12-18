@@ -3,12 +3,16 @@ package com.smartremote.ewelink.ui
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.net.Uri
+import android.view.ViewGroup
 import android.webkit.CookieManager
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -17,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -26,6 +31,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -34,6 +40,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -42,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -54,6 +62,7 @@ import com.smartremote.ewelink.ui.theme.EwelinkCard
 import com.smartremote.ewelink.ui.theme.EwelinkTextPrimary
 import com.smartremote.ewelink.ui.theme.EwelinkTextSecondary
 import com.smartremote.ewelink.ui.theme.RemoteGreen
+import com.smartremote.ewelink.ui.theme.RemotePowerRed
 import java.util.concurrent.atomic.AtomicBoolean
 
 @Composable
@@ -63,6 +72,9 @@ fun MineScreen(viewModel: MainViewModel) {
     val isBusy by viewModel.isBusy.collectAsState()
 
     var region by remember(cloudConfig.region) { mutableStateOf(cloudConfig.region) }
+    var countryCode by remember(cloudConfig.countryCode) { mutableStateOf(cloudConfig.countryCode) }
+    var account by remember(cloudConfig.account) { mutableStateOf(cloudConfig.account) }
+    var password by remember { mutableStateOf("") }
     var appId by remember(cloudConfig.appId) { mutableStateOf(cloudConfig.appId) }
     var appSecret by remember(cloudConfig.appSecret) { mutableStateOf(cloudConfig.appSecret) }
     var redirectUrl by remember(cloudConfig.redirectUrl) { mutableStateOf(cloudConfig.redirectUrl) }
@@ -140,10 +152,74 @@ fun MineScreen(viewModel: MainViewModel) {
                             }
                         } else {
                             Text(
-                                text = "开放平台应用类型为 OAuth2.0，请填写 dev.ewelink.cc 控制台的 APPID、APP SECRET 和跳转地址后点击下方按钮在官方页面完成一键授权（无需直接传密码）。",
+                                text = "填写易微联账号密码与 dev.ewelink.cc 的 APPID / APP SECRET，点击下方主按钮即可直连国内授权接口（无需加载海外网页）并同步所有设备与 deviceKey。",
                                 fontSize = 12.sp,
                                 color = EwelinkTextSecondary,
                                 lineHeight = 18.sp
+                            )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedButton(
+                                    onClick = { regionExpanded = true },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    val label = when (region) {
+                                        "cn" -> "中国大陆 (cn)"
+                                        "as" -> "亚太 (as)"
+                                        "us" -> "北美 (us)"
+                                        "eu" -> "欧洲 (eu)"
+                                        else -> region
+                                    }
+                                    Text(label, fontSize = 12.sp)
+                                }
+                                DropdownMenu(
+                                    expanded = regionExpanded,
+                                    onDismissRequest = { regionExpanded = false }
+                                ) {
+                                    listOf(
+                                        "cn" to "中国大陆 (cn)",
+                                        "as" to "亚太 (as)",
+                                        "us" to "北美 (us)",
+                                        "eu" to "欧洲 (eu)"
+                                    ).forEach { (code, title) ->
+                                        DropdownMenuItem(
+                                            text = { Text(title) },
+                                            onClick = {
+                                                region = code
+                                                regionExpanded = false
+                                            }
+                                        )
+                                    }
+                                }
+
+                                OutlinedTextField(
+                                    value = countryCode,
+                                    onValueChange = { countryCode = it },
+                                    label = { Text("区号") },
+                                    singleLine = true,
+                                    modifier = Modifier.width(100.dp)
+                                )
+                            }
+
+                            OutlinedTextField(
+                                value = account,
+                                onValueChange = { account = it },
+                                label = { Text("易微联手机号或邮箱") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            OutlinedTextField(
+                                value = password,
+                                onValueChange = { password = it },
+                                label = { Text("易微联密码") },
+                                visualTransformation = PasswordVisualTransformation(),
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
                             )
 
                             OutlinedTextField(
@@ -170,46 +246,26 @@ fun MineScreen(viewModel: MainViewModel) {
                                 modifier = Modifier.fillMaxWidth()
                             )
 
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                            Button(
+                                onClick = {
+                                    viewModel.loginEwelinkOAuthDirect(
+                                        account = account,
+                                        countryCode = countryCode,
+                                        password = password,
+                                        appId = appId,
+                                        appSecret = appSecret,
+                                        redirectUrl = redirectUrl,
+                                        region = region
+                                    )
+                                },
+                                enabled = !isBusy,
+                                colors = ButtonDefaults.buttonColors(containerColor = EwelinkBlue),
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                OutlinedButton(
-                                    onClick = { regionExpanded = true },
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    val label = when (region) {
-                                        "cn" -> "默认区域：中国大陆 (cn)"
-                                        "as" -> "默认区域：亚太 (as)"
-                                        "us" -> "默认区域：北美 (us)"
-                                        "eu" -> "默认区域：欧洲 (eu)"
-                                        else -> "默认区域：$region"
-                                    }
-                                    Text(label, fontSize = 12.sp)
-                                }
-                                DropdownMenu(
-                                    expanded = regionExpanded,
-                                    onDismissRequest = { regionExpanded = false }
-                                ) {
-                                    listOf(
-                                        "cn" to "中国大陆 (cn)",
-                                        "as" to "亚太 (as)",
-                                        "us" to "北美 (us)",
-                                        "eu" to "欧洲 (eu)"
-                                    ).forEach { (code, title) ->
-                                        DropdownMenuItem(
-                                            text = { Text(title) },
-                                            onClick = {
-                                                region = code
-                                                regionExpanded = false
-                                            }
-                                        )
-                                    }
-                                }
+                                Text(if (isBusy) "正在授权并同步..." else "OAuth 一键登录并同步设备（推荐）")
                             }
 
-                            Button(
+                            OutlinedButton(
                                 onClick = {
                                     val url = viewModel.prepareOAuthLoginUrl(
                                         appId = appId,
@@ -222,10 +278,9 @@ fun MineScreen(viewModel: MainViewModel) {
                                     }
                                 },
                                 enabled = !isBusy,
-                                colors = ButtonDefaults.buttonColors(containerColor = EwelinkBlue),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text(if (isBusy) "正在授权同步..." else "易微联 OAuth 一键授权登录")
+                                Text("网页授权登录（备用）", fontSize = 13.sp)
                             }
                         }
                     }
@@ -392,6 +447,8 @@ private fun OAuthWebViewDialog(
     onError: (String) -> Unit
 ) {
     val handled = remember(startUrl) { AtomicBoolean(false) }
+    var progress by remember { mutableIntStateOf(0) }
+    var loadError by remember { mutableStateOf<String?>(null) }
 
     fun tryHandleRedirect(view: WebView?, url: String?): Boolean {
         if (url.isNullOrBlank()) return false
@@ -440,35 +497,79 @@ private fun OAuthWebViewDialog(
                     }
                 }
 
-                AndroidView(
-                    modifier = Modifier.fillMaxSize(),
-                    factory = { context ->
-                        WebView(context).apply {
-                            CookieManager.getInstance().setAcceptCookie(true)
-                            settings.javaScriptEnabled = true
-                            settings.domStorageEnabled = true
-                            settings.useWideViewPort = true
-                            settings.loadWithOverviewMode = true
-                            webViewClient = object : WebViewClient() {
-                                override fun shouldOverrideUrlLoading(
-                                    view: WebView?,
-                                    request: WebResourceRequest?
-                                ): Boolean {
-                                    return tryHandleRedirect(view, request?.url?.toString())
-                                }
+                if (progress in 1..99) {
+                    LinearProgressIndicator(
+                        progress = { progress / 100f },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = EwelinkBlue
+                    )
+                }
 
-                                override fun onPageStarted(
-                                    view: WebView?,
-                                    url: String?,
-                                    favicon: Bitmap?
-                                ) {
-                                    tryHandleRedirect(view, url)
-                                }
-                            }
-                            loadUrl(startUrl)
-                        }
+                loadError?.let { msg ->
+                    Surface(
+                        color = Color(0xFFFEF2F2),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "网页加载异常：$msg（请关闭后使用“OAuth 一键登录（推荐）”）",
+                            color = RemotePowerRed,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(12.dp)
+                        )
                     }
-                )
+                }
+
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    AndroidView(
+                        modifier = Modifier.fillMaxSize(),
+                        factory = { context ->
+                            WebView(context).apply {
+                                layoutParams = ViewGroup.LayoutParams(
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                    ViewGroup.LayoutParams.MATCH_PARENT
+                                )
+                                CookieManager.getInstance().setAcceptCookie(true)
+                                settings.javaScriptEnabled = true
+                                settings.domStorageEnabled = true
+                                settings.useWideViewPort = true
+                                settings.loadWithOverviewMode = true
+                                webChromeClient = object : WebChromeClient() {
+                                    override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                                        progress = newProgress
+                                    }
+                                }
+                                webViewClient = object : WebViewClient() {
+                                    override fun shouldOverrideUrlLoading(
+                                        view: WebView?,
+                                        request: WebResourceRequest?
+                                    ): Boolean {
+                                        return tryHandleRedirect(view, request?.url?.toString())
+                                    }
+
+                                    override fun onPageStarted(
+                                        view: WebView?,
+                                        url: String?,
+                                        favicon: Bitmap?
+                                    ) {
+                                        loadError = null
+                                        tryHandleRedirect(view, url)
+                                    }
+
+                                    override fun onReceivedError(
+                                        view: WebView?,
+                                        request: WebResourceRequest?,
+                                        error: WebResourceError?
+                                    ) {
+                                        if (request?.isForMainFrame == true) {
+                                            loadError = error?.description?.toString() ?: "网络连接失败"
+                                        }
+                                    }
+                                }
+                                loadUrl(startUrl)
+                            }
+                        }
+                    )
+                }
             }
         }
     }

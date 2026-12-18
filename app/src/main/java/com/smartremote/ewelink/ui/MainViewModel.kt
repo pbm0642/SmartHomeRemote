@@ -290,6 +290,52 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun loginEwelinkOAuthDirect(
+        account: String,
+        countryCode: String,
+        password: String,
+        appId: String,
+        appSecret: String,
+        redirectUrl: String,
+        region: String
+    ) {
+        val cleanAppId = appId.trim()
+        val cleanSecret = appSecret.trim()
+        val cleanRedirect = redirectUrl.trim()
+        val cleanAccount = account.trim()
+        val cleanCode = countryCode.trim().ifEmpty { "+86" }
+        val savedDraft = _cloudConfig.value.copy(
+            region = region,
+            account = cleanAccount,
+            countryCode = cleanCode,
+            appId = cleanAppId,
+            appSecret = cleanSecret,
+            redirectUrl = cleanRedirect
+        )
+        _cloudConfig.value = savedDraft
+        prefs.saveCloudConfig(savedDraft)
+
+        viewModelScope.launch {
+            _isBusy.value = true
+            val res = cloudClient.loginWithOAuthCredentials(
+                account = cleanAccount,
+                countryCode = cleanCode,
+                password = password,
+                appId = cleanAppId,
+                appSecret = cleanSecret,
+                redirectUrl = cleanRedirect
+            )
+            res.onSuccess { result ->
+                _cloudConfig.value = result.config
+                prefs.saveCloudConfig(result.config)
+                syncDevicesInternal(result.config)
+            }.onFailure { err ->
+                notify(err.message ?: "OAuth 登录失败")
+            }
+            _isBusy.value = false
+        }
+    }
+
     fun loginEwelink(
         region: String,
         account: String,

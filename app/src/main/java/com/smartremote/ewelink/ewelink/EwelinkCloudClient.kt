@@ -134,6 +134,94 @@ class EwelinkCloudClient {
         }
     }
 
+    suspend fun loginWithOAuthCredentials(
+        account: String,
+        countryCode: String,
+        password: String,
+        appId: String,
+        appSecret: String,
+        redirectUrl: String
+    ): Result<LoginResult> = withContext(Dispatchers.IO) {
+        runCatching {
+            val cleanAppId = appId.trim()
+            val cleanSecret = appSecret.trim()
+            val cleanRedirect = redirectUrl.trim()
+            val cleanAccount = account.trim()
+            val cleanCode = countryCode.trim().ifEmpty { "+86" }
+            if (cleanAppId.isEmpty() || cleanSecret.isEmpty() || cleanRedirect.isEmpty()) {
+                throw IllegalArgumentException("请先填写 APPID、APP SECRET 和跳转地址")
+            }
+            if (cleanAccount.isEmpty() || password.isEmpty()) {
+                throw IllegalArgumentException("请输入易微联手机号/邮箱和密码")
+            }
+
+            val seq = System.currentTimeMillis().toString()
+            val nonce = generateNonce()
+            val state = generateNonce()
+            val sign = hmacSha256Base64("${cleanAppId}_$seq", cleanSecret)
+
+            val body = JSONObject().apply {
+                put("password", password)
+                put("clientId", cleanAppId)
+                put("state", state)
+                put("redirectUrl", cleanRedirect)
+                put("authorization", "Sign $sign")
+                put("nonce", nonce)
+                put("seq", seq)
+                put("grantType", "authorization_code")
+                if (cleanAccount.contains("@")) {
+                    put("email", cleanAccount)
+                } else {
+                    val fullPhone = if (cleanAccount.startsWith("+")) cleanAccount else "$cleanCode$cleanAccount"
+                    put("phoneNumber", fullPhone)
+                }
+            }.toString()
+
+            val request = Request.Builder()
+                .url("https://apia.coolkit.cn/v2/user/oauth/code")
+                .addHeader("X-CK-Appid", cleanAppId)
+                .addHeader("X-CK-Nonce", nonce)
+                .addHeader("X-CK-Seq", seq)
+                .addHeader("Authorization", "Sign $sign")
+                .addHeader("Content-Type", "application/json; charset=utf-8")
+                .post(body.toRequestBody(JSON_MEDIA_TYPE))
+                .build()
+
+            val (code, region) = httpClient.newCall(request).execute().use { resp ->
+                val raw = resp.body?.string().orEmpty()
+                val obj = runCatching { JSONObject(raw) }.getOrNull()
+                    ?: throw IllegalStateException("获取授权码响应异常 (${resp.code})")
+                val error = obj.optInt("error", -1)
+                val data = obj.optJSONObject("data")
+                if (error != 0 || data == null) {
+                    val msg = obj.optString("msg", "未知错误")
+                    throw IllegalStateException("OAuth 登录失败 [$error]: $msg")
+                }
+                val authCode = data.optString("code")
+                if (authCode.isBlank()) {
+                    throw IllegalStateException("未获取到授权码 (code)")
+                }
+                val authRegion = data.optString("region").ifBlank { "cn" }
+                authCode to authRegion
+            }
+
+            val tokenResult = exchangeOAuthToken(
+                region = region,
+                code = code,
+                redirectUrl = cleanRedirect,
+                appId = cleanAppId,
+                appSecret = cleanSecret
+            ).getOrThrow()
+
+            LoginResult(
+                config = tokenResult.config.copy(
+                    account = cleanAccount,
+                    countryCode = cleanCode
+                )
+            )
+        }
+    }
+
     suspend fun login(
         region: String,
         account: String,
